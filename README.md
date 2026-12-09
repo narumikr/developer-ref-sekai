@@ -23,3 +23,4 @@
 ### **copilot/**
 
 - `instructions/backend-code-review.instructions.md`: GitHub Copilot用のバックエンドレビューファイル
+- `instructions/frontend-code-review.instructions.md`: GitHub Copilot用のフロントエンドレビューファイル
