@@ -83,7 +83,7 @@
 - 責務の分離
   - page.tsxはルーティングの入口として扱い、複雑な処理はfeaturesや`_components`に切り出されているか
 - エラーハンドリング
-  - `app`直下に`error.tsx`、`not-found.tsx`が配置され、個別のエラー表示が必要なルートにのみ追加されているか
+  - ルートレイアウトと同じ階層(`app/[locale]/layout.tsx`の場合は`app/[locale]/`直下)に`error.tsx`、`not-found.tsx`が配置され、個別のエラー表示が必要なルートにのみ追加されているか
   - 存在しないリソースへのアクセス時に`notFound()`を呼び出しているか
 - ローディング
   - 時間のかかるデータ取得に対して`loading.tsx`や`Suspense`でローディング表示がされているか
