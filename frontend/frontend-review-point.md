@@ -7,11 +7,14 @@
 以下の項目は重要度**🚨High**
 
 - ディレクトリの参照方向
-  - 許可されていない方向へのimportが無いか(componentsがfeaturesに依存している、features配下の別機能を参照しているなど)
+  - `app` → `features` → 共通ディレクトリの一方向になっており、逆向きのimportが無いか(componentsがfeaturesに依存しているなど)
+  - features配下の別機能を参照していないか
+  - 純粋なディレクトリ(`lib/utils`、`types`、`constants`)がそれ以外のディレクトリを参照していないか
 - 機密情報の取り扱い
   - `NEXT_PUBLIC_`付きの環境変数にシークレット(APIキー、トークンなど)を定義していないか
   - シークレットがハードコードされていないか
-  - サーバー専用の処理がClient Componentから参照されていないか(`server-only`でガードされているか)
+  - サーバー専用の処理が`lib/server`に置かれ、`server-only`でガードされているか
+  - Client Componentやhooksから`lib/server`を参照していないか
   - トークンや個人情報を`console`やlocalStorageなどに不用意に出力・保存していないか
 - XSS対策
   - `dangerouslySetInnerHTML`を使用していないか。やむを得ず使用する場合はサニタイズされているか
@@ -68,7 +71,7 @@
 
 - Server Componentの維持
   - ページファイルを不必要にClient Componentで実装していないか
-  - Client Componentにしている場合、理由がコメントで残されているか
+  - Client Componentにしている場合、理由がコメントで残されているか(`'use client'`が必須の`error.tsx`、`global-error.tsx`は除く)
 - 認証・認可
   - 認証が必要なページでmiddlewareやlayoutなどによるアクセス制御が行われているか
   - Server Actions・Route Handler(`route.ts`)は外部から直接呼び出せるため、処理内で認証・認可を検証しているか
@@ -78,7 +81,7 @@
 - 責務の分離
   - page.tsxはルーティングの入口として扱い、複雑な処理はfeaturesや`_components`に切り出されているか
 - エラーハンドリング
-  - `error.tsx`、`not-found.tsx`が適切な階層に配置されているか
+  - `app`直下に`error.tsx`、`not-found.tsx`が配置され、個別のエラー表示が必要なルートにのみ追加されているか
   - 存在しないリソースへのアクセス時に`notFound()`を呼び出しているか
 - ローディング
   - 時間のかかるデータ取得に対して`loading.tsx`や`Suspense`でローディング表示がされているか
@@ -116,6 +119,7 @@
 
 - 汎用性の維持
   - 特定の画面や業務ロジックに依存した実装になっていないか(featuresを参照していないか)
+  - 参照先が`hooks/ui`、`lib/utils`、`types`、`constants`のみで、hooks直下のフックや`lib/utils`以外の`lib`を経由してAPI通信を行っていないか
 
 以下の項目は重要度**⚠️Middle**
 
@@ -127,9 +131,14 @@
   - 必要以上に多くのPropsを受け取っていないか(責務過多になっていないか)
   - ネイティブ要素をラップする場合、`className`や`aria-*`などの属性を受け渡しできるか
 - 文言
-  - コンポーネント内の文言は`common.json`などの共通文言を使用しているか
+  - 表示する文言をすべてpropsで受け取り、コンポーネント内で辞書を読み込んだり文言をハードコードしたりしていないか
 
 ## hooks(カスタムフック)
+
+以下の項目は重要度**🚨High**
+
+- hooks/uiの純粋性
+  - `hooks/ui`のフックがAPI通信やドメイン知識を持たず、`lib/utils`以外の`lib`や`hooks`直下のフックを参照していないか
 
 以下の項目は重要度**⚠️Middle**
 
@@ -142,12 +151,15 @@
 - 責務
   - 1つのフックに複数の関心事が混在していないか
 
-## lib / utils
+## lib
 
 以下の項目は重要度**🚨High**
 
 - 責務の分離
-  - utilsにAPI通信や外部サービスアクセスなどの副作用のある処理が含まれていないか
+  - `lib/utils`にAPI通信や外部サービスアクセスなどの副作用のある処理が含まれていないか
+- 実行環境の分離
+  - サーバー専用の実装は`lib/server`(`server-only`をimport)、Client Componentからも参照する副作用のある実装は`lib/shared`、純粋関数は`lib/utils`に置かれているか
+  - `lib/shared`から`lib/server`を参照していないか
 
 以下の項目は重要度**⚠️Middle**
 
@@ -155,14 +167,17 @@
   - APIレスポンスを境界で型検証(zodなど)または型変換し、アプリ内に不正な形のデータを流していないか
   - HTTPエラー時の例外処理が実装され、呼び出し元でエラーの種類を判別できるか
 - 環境変数
-  - 環境変数の読み込みが`lib`に集約され、未定義時の扱いが考慮されているか
+  - シークレットを含む環境変数の読み込みが`lib/server`に集約され、未定義時の扱いが考慮されているか
 
 ## dictionaries(i18n)
 
 以下の項目は重要度**⚠️Middle**
 
+- ファイル構成
+  - `dictionaries/{locale}/{file-name}.json`の2階層構成になっているか
+  - 言語ディレクトリ名がBCP 47の形式(`ja`、`zh-TW`など)になっているか
 - 文言の網羅
-  - 全言語のファイルに同じキーが定義されているか(言語間でキーの欠落が無いか)
+  - すべての言語ディレクトリに同じファイル・同じキーが定義されているか(言語間でファイルやキーの欠落が無いか)
 
 以下の項目は重要度**ℹ️Low**
 
