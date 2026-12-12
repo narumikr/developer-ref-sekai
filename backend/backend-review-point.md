@@ -8,11 +8,17 @@
 
 - レイヤーの参照方向
   - 許可されていない方向へのimportが無いか(domainがadapterに依存しているなど)
-  - contexts/{context}/間、views/{page-name}/間で直接importしていないか
-  - domain層・application層がcoreを参照していないか
+  - views/{page_name}/間で直接importしていないか
+  - views層・application層・domain層がcoreを参照していないか。coreがどのレイヤーも参照していないか
+- コンテキスト間の参照
+  - 他のコンテキストを参照する場合、公開窓口(`contexts/{context}/__init__.py`)からimportしているか(内部のモジュールを直接importしていないか)
+  - 公開窓口でエンティティ・service・repositoryをエクスポートしていないか(IDの値オブジェクトなどの値に限っているか)
+  - コンテキスト間の依存が循環していないか
+  - 少数のコンテキストからしか参照されない型をcontexts/shared/に移していないか
 - ディレクトリ構成
   - domain層以外(application, adapter)をコンテキストやリソースごとに分割していないか
   - 複数のコンテキストにまたがるユースケースがapplication層に置かれているか(contexts/shared/に置いていないか)
+  - views層のディレクトリ名が`snake_case`になっているか
 - タイムゾーン
   - 内部処理ではUTCを用いて、ユーザー見えする出力などでは設定したTZを使用しているか
 - 機密情報の取り扱い
@@ -27,7 +33,7 @@
   - 関数名・変数名・引数名が`snake_case`、定数名が`UPPER_SNAKE_CASE`になっているか
 - 例外処理
   - 業務例外の400系(BusinessError)とアプリ例外の500系(ApplicationError)が正しく使い分けできているか
-  - 例外処理はGlobalExceptionに集約され、HTTPステータスコードへの変換がadapter層の例外ハンドラで行われているか
+  - 例外処理はGlobalExceptionに集約され、HTTPステータスコードへの変換がadapter層のexception handlerで行われているか
 - 冗長コード
   - 不要な`typing.cast`や`# type: ignore`で型エラーを握りつぶしていないか
   - 早期リターンを行っているか
@@ -226,6 +232,7 @@
 
 - ユースケースの粒度
   - 1ユースケース = 1つの業務目的になっているか(複数の目的が混在していないか)
+  - ファイル名が業務目的を表しているか(例: `register_artist_usecase.py`。`artist_usecase.py`のようにリソース単位でまとめていないか)
 
 ### Command / DTO / Converter
 

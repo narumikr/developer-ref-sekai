@@ -9,20 +9,22 @@
   - **DB**: PostgreSQL
 - ディレクトリ構成
   - レイヤーを最上位のディレクトリとし、`app/`配下に`views`, `adapter`, `application`, `contexts`(domain層)を配置する
-  - domain層のみ、境界づけられたコンテキスト(業務のまとまり)ごとに`contexts/{context}/`で分割する。複数のコンテキストで共有する実装は`contexts/shared/`に配置する
-    - コンテキスト配下はファイル名のサフィックスでコンポーネントを識別する(例: `contexts/artist/artist_service.py`)。規模が大きくなった場合はコンポーネントごとのサブディレクトリを作成してよい
-  - application層とadapter層はアプリケーション全体で1つとし、配下にコンポーネントごとのディレクトリを作成する(例: `application/usecase/artist_usecase.py`, `adapter/controller/artist_controller.py`)
+  - domain層のみ、境界づけられたコンテキスト(業務のまとまり)ごとに`contexts/{context}/`で分割する。どのコンテキストにも属さない実装は`contexts/shared/`に配置する
+    - コンテキストは集約よりも粗い業務のまとまりとし、1つのコンテキストに複数の集約を含んでよい。コンテキスト間の参照が頻繁に必要になる場合は、コンテキストの統合を検討する
+    - コンテキスト配下はファイル名のサフィックスでコンポーネントを識別する(例: `contexts/catalog/artist_service.py`)。規模が大きくなった場合はコンポーネントごとのサブディレクトリを作成してよい
+    - 他のコンテキストに公開する型は、コンテキストの公開窓口(`contexts/{context}/__init__.py`)でエクスポートする
+  - application層とadapter層はアプリケーション全体で1つとし、配下にコンポーネントごとのディレクトリを作成する(例: `application/usecase/register_artist_usecase.py`, `adapter/controller/artist_controller.py`)
     - 複数のコンテキストにまたがるユースケースやUnit of Workもapplication層に配置する
-  - views層は画面ごとに`views/{page-name}/`を作成する
-  - アプリケーションの起動・設定・DB接続・ロギングなどの構成処理は`core/`に配置する(構成ルート)
+  - views層は画面ごとに`views/{page_name}/`を作成する。ディレクトリ名はPythonのパッケージとしてimportできるよう`snake_case`とする(URLパスは`kebab-case`のまま)
+  - アプリケーションの起動処理(ルーター・例外ハンドラの登録など)は`main.py`に、設定・DB接続・ロギングなどの共通基盤は`core/`に配置する
   - ディレクトリ構成の例
 
     ```
     app/
-    ├── main.py
-    ├── core/                      # 構成ルート(設定・DB接続・ロギング)
+    ├── main.py                    # 構成ルート(ルーター・例外ハンドラの登録)
+    ├── core/                      # 共通基盤(設定・DB接続・ロギング)
     ├── views/
-    │   └── {page-name}/           # controller, schema, mapper
+    │   └── {page_name}/           # controller, schema, mapper
     ├── adapter/
     │   ├── controller/
     │   ├── schema/
@@ -38,15 +40,20 @@
     │   ├── unit_of_work/
     │   └── exception/
     └── contexts/                  # domain層
-        ├── shared/                # BusinessError, 共通の値オブジェクトなど
+        ├── shared/                # BusinessError, Moneyなどどのコンテキストにも属さない型
         └── {context}/             # model, repository, service, exception
+            └── __init__.py        # 公開窓口(他のコンテキストに公開する型のみエクスポート)
     ```
 - アーキテクチャレイヤー
   - **レイヤー構成**: views, adapter, application, domain
     - 同一レイヤーへの参照を許可
       - ただしcontexts/shared/からcontexts/{context}/への参照は許可しない
-      - contexts/{context}/間の参照は許可しない。コンテキストをまたぐ連携はapplication層のユースケースで行う
-      - views/{page-name}/間の参照は許可しない
+      - contexts/{context}/間の参照は、参照先コンテキストの公開窓口(`__init__.py`)からのimportに限り許可する
+        - 公開窓口でエクスポートしてよいのは、IDの値オブジェクトなど他のコンテキストが参照する値に限る。エンティティ・service・repositoryは公開しない
+        - コンテキスト間の依存は一方向とし、循環させない
+        - ID以外の連携(他コンテキストのデータを使った判定など)はapplication層のユースケースで行う
+      - 多くのコンテキスト(目安として3つ以上)から参照される型に限り、contexts/shared/に移してよい。迷った場合は移さない
+      - views/{page_name}/間の参照は許可しない
     - viewsからapplicationへの参照を許可
     - viewsからdomainへの参照を許可
     - viewsからadapterへの参照は、adapterのdependencyコンポーネント(認証依存・ユースケースの組み立て)に限り許可
@@ -54,7 +61,8 @@
     - adapterからdomainへの参照を許可
     - applicationからdomainへの参照を許可
     - 上記以外の参照(domainからapplicationへの参照、applicationからadapterへの参照など)は許可しない
-    - coreはすべてのレイヤーを参照してよい。各レイヤーからcoreへの参照はadapter層からのDB接続・設定の取得に限り、domain層・application層からは参照しない
+    - main.pyはすべてのレイヤーとcoreを参照してよい(構成ルート)
+    - coreはどのレイヤーも参照しない。coreへの参照はmain.pyとadapter層(DB接続・設定の取得)に限り、views層・application層・domain層からは参照しない
   - **views**
     - 画面特化型API(BFF)として、フロントエンドの表示都合に合わせて複数のデータを結合・最適化したレスポンスを返す役割を担う
     - 画面専用のロジックはviewsレイヤー内に閉じ込め、1画面につき1つのViewControllerとし、複数画面で共有しない
@@ -65,12 +73,13 @@
     - 認証依存とユースケースの組み立ては、adapterのdependencyコンポーネントを利用する
   - **adapter**
     - WebAPIとしてHTTPリクエストを受け取り、内部のビジネスロジックであるapplication層に処理を委譲する役割を担う
-    - controller, mapper, infrastructure, schema, dependencyなどのコンポーネントを含む
+    - controller, mapper, infrastructure, schema, dependency, exception handlerなどのコンポーネントを含む
       - **controller**: HTTPリクエストを処理し、application層のユースケースを呼び出すこと
       - **mapper**: HTTPリクエストやレスポンスのスキーマとDTOの相互変換を行う
       - **infrastructure**: DBアクセスや外部API呼び出しなど、永続化や通信に関する具体的な実装を行う。ORMモデル(SQLAlchemyモデル)はこのコンポーネント内に閉じ込め、ドメインモデルに詰め替えて返すこと
       - **schema**: HTTPリクエストやレスポンスのデータ構造(契約)をPydanticで定義する
       - **dependency**: FastAPIの依存性注入(`Depends`)で使う依存関数を定義する。認証依存、Session/Unit of Workの生成、infrastructureの実装をユースケースに注入して組み立てる処理をここに集約する。commit/rollbackはここでは行わない
+      - **exception handler**: BusinessError・ApplicationErrorなどの例外をHTTPステータスコードとエラーレスポンスに変換する例外ハンドラを定義する。登録はmain.pyで行う
   - **application**
     - アダプター層からデータを受け取り、ドメイン層のビジネスロジックを呼び出す役割を担う
     - usecase, dto, converter, port, unit of work, exceptionなどのコンポーネントを含む
@@ -123,7 +132,7 @@
   - **業務例外(BusinessError)**: 業務ルール違反などクライアント起因のエラーとし、400系のステータスコードを返す
   - **アプリ例外(ApplicationError)**: システム障害など想定外のエラーとし、500系のステータスコードを返す
   - BusinessErrorの基底クラスは`contexts/shared/`に、ApplicationErrorは`application/exception/`に配置する
-  - 例外からHTTPステータスコードへの変換はadapter層の例外ハンドラで一元的に行う
+  - 例外からHTTPステータスコードへの変換はadapter層のexception handlerで一元的に行う
 - 非同期処理
   - I/Oを伴う処理は`async def`で実装し、非同期対応のライブラリ(SQLAlchemyの`AsyncSession`、`httpx`など)を使用する
   - `async def`内で同期I/O(`requests`など)を呼び出さない
