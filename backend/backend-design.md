@@ -36,14 +36,15 @@
       - **mapper**: HTTPリクエストやレスポンスのスキーマとDTOの相互変換を行う
       - **infrastructure**: DBアクセスや外部API呼び出しなど、永続化や通信に関する具体的な実装を行う。ORMモデル(SQLAlchemyモデル)はこのコンポーネント内に閉じ込め、ドメインモデルに詰め替えて返すこと
       - **schema**: HTTPリクエストやレスポンスのデータ構造(契約)をPydanticで定義する
-      - **dependency**: FastAPIの依存性注入(`Depends`)で使う依存関数を定義する。認証依存、Session/UoWの生成、infrastructureの実装をユースケースに注入して組み立てる処理をここに集約する
+      - **dependency**: FastAPIの依存性注入(`Depends`)で使う依存関数を定義する。認証依存、Session/Unit of Workの生成、infrastructureの実装をユースケースに注入して組み立てる処理をここに集約する。commit/rollbackはここでは行わない
   - **application**
     - アダプター層からデータを受け取り、ドメイン層のビジネスロジックを呼び出す役割を担う
-    - usecase, dto, converter, port, exceptionなどのコンポーネントを含む
-      - **usecase**: アプリケーションのユースケースを定義すること。Repositoryやportのインターフェースを通じてデータの取得・永続化・外部サービスの呼び出しを行うが、純粋なビジネスルールや判定ロジックはdomain層のserviceで定義すること。認可・存在チェック・楽観ロックの判定など、ユースケースの制御のための分岐は記述してよい。依存するRepositoryやportはコンストラクタで受け取り、具体的な実装をimportしないこと。1ユースケースは1つの業務目的とする
+    - usecase, dto, converter, port, unit of work, exceptionなどのコンポーネントを含む
+      - **usecase**: アプリケーションのユースケースを定義すること。Repositoryやportのインターフェースを通じてデータの取得・永続化・外部サービスの呼び出しを行うが、純粋なビジネスルールや判定ロジックはdomain層のserviceで定義すること。認可・存在チェック・楽観ロックの判定など、ユースケースの制御のための分岐は記述してよい。依存するUnit of Workやportはコンストラクタでインターフェースとして受け取り、RepositoryへはUnit of Work経由でアクセスする。具体的な実装をimportしないこと。1ユースケースは1つの業務目的とする
       - **dto**: データ転送オブジェクトを定義すること。ユースケースの入力はCommand、出力は結果DTOとして定義する
       - **converter**: ドメインモデルとDTOの相互変換を行う
       - **port**: 外部APIクライアントなど、ユースケースが利用する外部の仕組みのインターフェースを定義する。実装はadapter層のinfrastructureコンポーネントで行うこと。ドメインモデルの永続化はportではなくdomain層のrepositoryで扱う
+      - **unit of work**: トランザクション境界のインターフェースを定義する。Repositoryへのアクセスを提供し、`async with`のコンテキストを正常に抜けた場合はcommit、例外が発生した場合はrollbackする。実装はadapter層のinfrastructureコンポーネントで行うこと
       - **exception**: ユースケース固有の業務例外(リソース未検出・権限不足・バージョン不一致など)と、アプリ例外(ApplicationError)を定義する。業務例外はdomain層のBusinessErrorを継承する
   - **domain**
     - ビジネス領域における純粋な業務ルールやデータ構造を定義する層で、アーキテクチャの中心となる。フレームワークやDB事情などに絶対に依存してはいけない(`fastapi`、`sqlalchemy`、`pydantic`などをimportしない)
@@ -78,9 +79,11 @@
   - ユースケースで取得したエンティティのversionとCommandのversionを比較し、不一致の場合はapplication層の競合例外(BusinessErrorを継承)を送出する
   - 取得後の同時更新を検出するため、Repository実装の更新時に`WHERE version = ?`の条件を付ける。更新件数が0件の場合も同じ競合例外を送出する。versionのインクリメントはRepository実装で行う
 - トランザクション
-  - 1リクエスト = 1トランザクションとし、Session/UnitOfWork(UoW)でライフサイクルを管理する
-  - Session/UoWはadapter層のdependencyでリクエストごとに生成し、リクエストの正常終了時にcommit、例外発生時にrollbackする
-  - Repository実装やユースケース内でcommit/rollbackを直接行わない
+  - 1ユースケース = 1トランザクションとし、ユースケース内で`async with unit_of_work:`によりトランザクション境界を宣言する
+  - commit/rollbackはUnit of Workのコンテキストに一任し、Repository実装やユースケース内で直接呼び出さない
+  - commitはレスポンス送信前に完了させる。yield付き依存関数の終了処理でcommitするなど、レスポンス送信後にcommitされる構成にしない
+  - 外部API呼び出しや通知などの副作用は、commitとの順序を考慮して配置する(コンテキストを抜けてcommitした後に実行する、またはアウトボックスを用いる)
+  - Sessionはadapter層のdependencyでリクエストごとに生成し、リクエスト終了時にcloseする
 - 例外処理
   - **Global Exception Filter**: FastAPIの例外ハンドラでアプリケーション全体で一貫した例外処理を実装すること
   - **業務例外(BusinessError)**: 業務ルール違反などクライアント起因のエラーとし、400系のステータスコードを返す

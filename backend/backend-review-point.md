@@ -130,9 +130,10 @@
 以下の項目は重要度**🚨High**
 
 - 依存関係の組み立て
-  - 認証依存、Session/UoWの生成、infrastructureの実装のユースケースへの注入がdependencyに集約されているか
+  - 認証依存、Session/Unit of Workの生成、infrastructureの実装のユースケースへの注入がdependencyに集約されているか
 - トランザクション境界
-  - Session/UoWがリクエストごとに生成され、正常終了時にcommit、例外発生時にrollbackされているか
+  - Session/Unit of Workがリクエストごとに生成され、ユースケースに注入されているか
+  - 依存関数の終了処理でcommitしていないか(レスポンス送信後のcommitになっていないか)
 
 ### Infrastructure
 
@@ -143,7 +144,7 @@
 - テーブル命名
   - テーブル名はスネークケースで定義すること
 - トランザクション境界
-  - Repository実装内で勝手にcommit/rollbackを行っていないか(トランザクション制御はdependencyに任せているか)
+  - Repository実装内で勝手にcommit/rollbackを行っていないか(トランザクション制御はUnit of Workに任せているか)
 - 楽観ロック
   - 更新時に`WHERE version = ?`の条件を付け、更新件数が0件の場合に競合例外を送出しているか
   - versionのインクリメントをRepository実装で行っているか
@@ -200,15 +201,15 @@
   - 業務ルールの判定・計算・状態遷移が記述されていないか(認可・存在チェック・楽観ロックの判定などユースケースの制御のための分岐は許容する)
 - レイヤーの参照方向
   - 許可されていない方向へのimportが無いか(adapterを参照していないか)
-  - Repositoryやportをコンストラクタでインターフェースとして受け取り、infrastructureの実装をimportしていないか
+  - Unit of Workやportをコンストラクタでインターフェースとして受け取り、infrastructureの実装をimportしていないか
 - 認可の実施
   - ユースケース入り口で「その操作を実行可能な主体か」の認可判定が行われているか(Controller層のみに依存していないか)
 
 以下の項目は重要度**⚠️Middle**
 
 - トランザクション管理
-  - トランザクションはUoWに一任しているか
-  - ユースケース実装にロールバックなどの処理を記述していないか
+  - 永続化処理がUnit of Workのコンテキスト(`async with`)内で行われているか
+  - commit/rollbackを直接呼び出していないか
 - 戻り値
   - Converterを通して、ドメインモデルからアプリケーションDTOに変換して返しているか
 - 副作用の順序
