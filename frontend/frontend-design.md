@@ -1,0 +1,96 @@
+# フロントエンド設計ガイドライン
+
+- 技術スタック
+  - **言語**: TypeScript(JavaScriptは設定ファイルなどTypeScriptで記述できないファイルのみとする)
+  - **フレームワーク**: Next.js, React
+  - **スタイリング**: Tailwind CSS
+- ルーティング
+  - App Routerを使用する
+  - ページコンポーネントは`app`ディレクトリ配下に配置する
+  - 表示言語(locale)はURLパスの先頭セグメントで決定し、ページは`app/[locale]/`配下に配置する
+    - 例: `/ja/user-profile`、`/en/user-profile`
+    - localeを含まないURLへのアクセスは、middlewareで既定の言語のURLへリダイレクトする
+- ディレクトリ構成
+  - **app**: pageファイルやlayoutファイルなど画面ファイルやglobal.cssなどの実装を行う
+  - **app/_components**: page.tsxやlayout.tsxが肥大化しないよう責務分割したコンポーネントの実装を行う
+  - **features**: 業務ロジックやページ内機能に特化したコンポーネントの実装を行う。`features`フォルダ配下に機能ごとのサブディレクトリを作成する
+    - コンポーネントの実装はサブディレクトリ直下で行う
+    - **`*.types.ts`**: 型定義は`types`サフィックスをつけて実装を行う
+    - **`*.constants.ts`**: 定数定義は`constants`サフィックスをつけて実装を行う
+    - **hooks**: カスタムフックの実装を行う
+    - **`*.actions.ts`**: Server Actions(`'use server'`)は`actions`サフィックスをつけて実装を行う
+  - **components**: プロジェクト内の再利用可能なコンポーネントの実装を行う。フォルダ内は*AtomicDesign*で構成(atoms/molecules/organisms/templates)する
+    - components実装ではtypesは実装ファイル内に定義して、分離しない
+  - **dictionaries**: i18nで使用する文言ファイルを配置する(構成は後述のi18n多言語対応を参照)
+  - **hooks**: カスタムフックの実装を行う。機能固有のものについては上述のように`features`フォルダ内で実装を行う
+    - **hooks/ui**: UIの状態やブラウザの挙動だけを扱うフック(`useDisclosure`、`useMediaQuery`など)。API通信やドメイン知識を持たず、`lib/utils`以外の`lib`や`hooks`直下のフックを参照しない
+    - **hooks直下**: API通信などを伴うフック
+  - **lib**: API通信、外部SDKのラッパー、環境変数に依存する処理、純粋関数の実装を行う。用途ごとに以下のサブディレクトリに分ける
+    - **lib/server**: サーバー専用の実装(シークレットを使うAPI通信、環境変数の読み込み、辞書の読み込みなど)。ファイルの先頭で`server-only`をimportする
+    - **lib/shared**: Client Componentからも参照できる、副作用を伴う実装(APIクライアントの共通処理、ブラウザAPIやクライアント用SDKのラッパーなど)。`lib/server`は参照しない
+    - **lib/utils**: 純粋関数・副作用のない処理(日付のフォーマット、`cn()`などのクラス名結合など)。API通信や外部サービスアクセスなどは置かない
+  - **types**: アプリ全体で横断的に使用する型定義の実装を行う
+  - **constants**: アプリ全体で横断的に使用する定数の実装を行う
+- ディレクトリ間の参照制約
+  - 以下の4つの原則に従う
+    1. **一方向の依存**: `app`(`app/_components`を含む) → `features` → 共通ディレクトリ(`components`、`hooks`、`lib`、`types`、`constants`)の向きのみ参照を許可し、逆向きの参照(`components`から`features`、`features`から`app`など)は許可しない
+    2. **機能間の参照禁止**: `features`配下の機能サブディレクトリ同士は参照しない。複数機能で共有するものは共通ディレクトリへ移動する
+    3. **componentsはドメイン知識を持たない**: `components`から参照できるのは`hooks/ui`、`lib/utils`、`types`、`constants`のみとする
+    4. **実行環境の境界**: Client Component(`'use client'`)とhooksから`lib/server`を参照しない。サーバーの処理をClient Componentから呼び出す場合は、`features`配下の`*.actions.ts`(Server Actions)を経由する
+  - 共通ディレクトリ内の参照
+    - `lib`はReactに依存しない(`hooks`、`components`を参照しない)
+    - `hooks`は`components`を参照しない
+    - 純粋なディレクトリ(`lib/utils`、`types`、`constants`)は、この3つ以外を参照しない。`constants`から`types`を参照する場合は、循環参照を避けるため`import type`で型のみをimportする
+    - `dictionaries`を参照できるのは`lib/server`と、後述のi18nの例外ファイルのみとする
+- コンポーネント
+  - `app`フォルダ配下は基本的にはServer Componentとする
+  - `app`フォルダ配下で状態管理や副作用のある処理を行う必要がある場合はClient Componentとしても良い。その際にはClient Componentにした理由をコメントで残すこと
+    - ただし`error.tsx`、`global-error.tsx`はNext.jsの仕様でClient Component(`'use client'`)が必須のため例外とし、コメントは不要とする
+  - Client Component(`'use client'`)はコンポーネントツリーの可能な限り末端に配置する
+- 状態管理
+  - コンポーネント内で完結する場合は`useState`を使用する
+  - ページを跨いでの状態管理が必要な場合は`Context API`や`zustand`の使用を検討する
+- データ取得
+  - データ取得は原則Server Componentで行い、API通信処理は`lib/server`に実装する
+  - Client Componentからの更新処理はServer Actions(`*.actions.ts`)を経由して`lib/server`のAPI通信処理を呼び出す。Server Actionsは外部から直接呼び出せるため、処理内で認証・認可を検証する
+  - ブラウザから直接呼び出す必要がある通信のみ`lib/shared`に実装する
+  - 画面表示用のデータはバックエンドの画面特化API(BFF)を利用する。APIのパスはバックエンド設計ガイドラインのAPI設計に従う
+  - 更新・削除APIを呼び出す際はバックエンドの楽観ロック仕様に従いversionヘッダーを送信する
+- 環境変数
+  - `NEXT_PUBLIC_`プレフィックス付きの環境変数はブラウザに公開されるため、シークレットを定義しない
+  - シークレットを含む環境変数の読み込みは`lib/server`に集約する
+- タイムゾーン
+  - APIとの送受信はUTCで行うこと
+  - 画面に表示する日時のみユーザーのタイムゾーンに変換して表示すること
+- エラーハンドリング
+  - ルートレイアウトと同じ階層に`error.tsx`、`not-found.tsx`を配置し、個別のエラー表示が必要なルートにのみ追加で配置する
+    - 例：i18n対応でルートレイアウトを`app/[locale]/layout.tsx`に置く場合は`app/[locale]/`直下に配置する
+  - 業務エラー(400系)はユーザーに対処方法がわかるメッセージを表示し、システムエラー(500系)は共通のエラー画面に誘導する
+- i18n多言語対応
+  - 画面に表示する文言はハードコードせず、`dictionaries`の文言ファイルから取得する
+  - 文言ファイルは`dictionaries/{locale}/{file-name}.json`の2階層で構成する
+    - 例: `dictionaries/ja/common.json`, `dictionaries/ja/user-profile.json`, `dictionaries/en/common.json`
+    - 共通文言(汎用文言や、componentsに渡す文言など)は各言語の`common.json`にまとめる
+    - ページ固有の文言はページごとに`{page-name}.json`のようにファイルを分ける
+    - すべての言語ディレクトリに同じファイル・同じキーを定義する
+  - 文言の取得と受け渡し
+    - 文言の取得はServer Component(`app`、`features`)で、`params`の`locale`をもとに`lib/server`の読み込み処理を使って行う
+    - `components`とClient Componentは文言を自分で取得せず、表示する文言はすべて親のServer Componentからpropsで受け取る
+    - 例外: `error.tsx`、`global-error.tsx`、`not-found.tsx`は親から文言を受け取れないため、`dictionaries`の各言語の`common.json`を静的にimportして使用してよい。localeは`useParams()`などで取得し、取得できない場合は既定の言語の文言を使用する
+  - 文言キーは意味のある名前にする
+  - 文言にまとまりがある場合、ルートキーを機能名や要素名としネストさせ定義する
+    - 例: `dialog.title`, `dialog.okButton`, `dialog.cancelButton`
+- 命名規則
+  - フォルダ名とファイル名は原則`kebab-case`とする
+  - **app router**: 通常のルートフォルダ名は`kebab-case`とする。ルートグループは`(group-name)`、動的ルートは`[param-name]`、キャッチオールルートは`[...param-name]`のようにNext.jsの構文を優先する
+    - `page.tsx`、`layout.tsx`、`error.tsx`などApp Routerの予約ファイル名はNext.jsの規則どおりに記述する
+    - `_components`のようなプライベートフォルダは、先頭に`_`を付けるNext.jsの規則に従い`_kebab-case`とする。フォルダ内のコンポーネントファイルは後述のコンポーネントの命名規則に従う
+  - **コンポーネント**: ファイル名は`PascalCase`とし、コンポーネント名はファイル名と同一にする
+    - 例: `UserProfile.tsx` → `UserProfile`
+  - **Hooks**: ファイル名は`use-`で始まる`kebab-case`とし、カスタムフック名はファイル名を`camelCase`に変換したものとする
+    - 例: `use-user-profile.ts` → `useUserProfile`
+  - **libなどの実装ファイル**: ファイル名は`kebab-case`とする
+  - **types**: ファイル名は`kebab-case`で`*.types.ts`とし、型名は`PascalCase`とする
+  - **Server Actions**: ファイル名は`kebab-case`で`*.actions.ts`とし、関数名は`lowerCamelCase`の動詞から始める(例: `updateUserProfile`)
+  - **constants**: ファイル名は`kebab-case`で`*.constants.ts`とし、定数名は`UPPER_SNAKE_CASE`とする
+  - **dictionaries**: 言語ディレクトリ名はBCP 47の言語タグとし、言語コードは小文字、地域コードは大文字でハイフンでつなぐ(例: `ja`、`en`、`zh-TW`、`pt-BR`)。原則の`kebab-case`の例外とする。言語ディレクトリ内のファイル名は`kebab-case`とする
