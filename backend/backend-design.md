@@ -11,7 +11,7 @@
   - レイヤーを最上位のディレクトリとし、`app/`配下に`views`, `adapter`, `application`, `contexts`(domain層)を配置する
   - domain層のみ、境界づけられたコンテキスト(業務のまとまり)ごとに`contexts/{context}/`で分割する。どのコンテキストにも属さない実装は`contexts/shared/`に配置する
     - コンテキストは集約よりも粗い業務のまとまりとし、1つのコンテキストに複数の集約を含んでよい。コンテキスト間の参照が頻繁に必要になる場合は、コンテキストの統合を検討する
-    - コンテキスト配下はファイル名のサフィックスでコンポーネントを識別する(例: `contexts/catalog/artist_service.py`)。規模が大きくなった場合はコンポーネントごとのサブディレクトリを作成してよい
+    - コンテキスト配下はファイル名のサフィックスでコンポーネントを識別する(例: `contexts/artist/artist_service.py`)。規模が大きくなった場合はコンポーネントごとのサブディレクトリを作成してよい
     - 他のコンテキストに公開する型は、コンテキストの公開窓口(`contexts/{context}/__init__.py`)でエクスポートする
   - application層とadapter層はアプリケーション全体で1つとし、配下にコンポーネントごとのディレクトリを作成する(例: `application/usecase/register_artist_usecase.py`, `adapter/controller/artist_controller.py`)
     - 複数のコンテキストにまたがるユースケースやUnit of Workもapplication層に配置する
