@@ -8,6 +8,11 @@
 
 - レイヤーの参照方向
   - 許可されていない方向へのimportが無いか(domainがadapterに依存しているなど)
+  - contexts/{context}/間、views/{page-name}/間で直接importしていないか
+  - domain層・application層がcoreを参照していないか
+- ディレクトリ構成
+  - domain層以外(application, adapter)をコンテキストやリソースごとに分割していないか
+  - 複数のコンテキストにまたがるユースケースがapplication層に置かれているか(contexts/shared/に置いていないか)
 - タイムゾーン
   - 内部処理ではUTCを用いて、ユーザー見えする出力などでは設定したTZを使用しているか
 - 機密情報の取り扱い
